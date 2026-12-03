@@ -6,6 +6,7 @@ import { siteService, SiteDetails, SiteWeather } from '../../services/siteServic
 import SiteOverview from '../../Components/Dashboard/SiteOverview/SiteOverview';
 import { LOT_DASHBOARDS, computeLotMetrics } from '../../mocks/lotDashboards';
 import SiteSectionNav from '../../Components/Dashboard/SiteSectionNav';
+import { meshService } from '../../services/meshService';
 
 // Lots du chantier (données de démo) : l'avancement correspond à la quantité livrée sur le prévu
 const dashboards = LOT_DASHBOARDS.map((lot) => ({
@@ -47,6 +48,30 @@ export default function JobsiteHub() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [chantierName, setChantierName] = useState<string>("Chantier");
+  // Avancement du lot armature TS : panneaux posés sur panneaux des plans (branché sur le back)
+  const [meshProgress, setMeshProgress] = useState(0);
+
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    meshService
+      .getDashboard(id)
+      .then(({ plans }) => {
+        const panels = plans.reduce((sum, p) => sum + p.panels, 0);
+        const posed = plans.reduce((sum, p) => sum + p.posed, 0);
+        if (active) setMeshProgress(panels > 0 ? Math.round((posed / panels) * 100) : 0);
+      })
+      .catch((err) => console.error("Erreur lors du chargement de l'armature TS:", err));
+    return () => {
+      active = false;
+    };
+  }, [id]);
+
+  const lotCards = dashboards.flatMap((db) =>
+    db.id === 'armature'
+      ? [db, { id: 'armature-ts', label: 'Armature TS', description: 'Treillis soudés', progress: meshProgress }]
+      : [db],
+  );
 
   const [stats, setStats] = useState<TeamStats | null>(null);
   const [loading, setLoading] = useState(true);
@@ -196,7 +221,7 @@ export default function JobsiteHub() {
         <div className="flex min-w-0 flex-1 flex-col gap-8 xl:flex-row xl:items-start">
         <div className="flex flex-col gap-3 w-full xl:max-w-2xl flex-shrink-0">
           <h2 className="text-xl font-bold text-gray-900">Lots</h2>
-          {dashboards.map((db) => (
+          {lotCards.map((db) => (
             <DashboardCard
               key={db.id}
               {...db}
