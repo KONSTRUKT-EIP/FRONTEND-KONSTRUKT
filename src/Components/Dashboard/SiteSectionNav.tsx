@@ -11,6 +11,7 @@ export default function SiteSectionNav({ siteId }: SiteSectionNavProps) {
     { label: 'Vue d’ensemble', to: `/dashboard/${siteId}`, icon: '⌂' },
     { label: 'Réception des plans', to: `/dashboard/${siteId}/reception-plans`, icon: '▤' },
     { label: 'Équipe', to: `/dashboard/${siteId}/equipe`, icon: '♙' },
+    { label: 'Main-d’œuvre', to: `/dashboard/${siteId}/main-d-oeuvre`, icon: '◫' },
   ];
 
   return (
