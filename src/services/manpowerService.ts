@@ -1,4 +1,4 @@
-import type { ManpowerFormValues, ManpowerRecord, WorkforceTrade } from '../Pages/Worksites/manpower.types';
+import type { ManpowerInput, ManpowerRecord, WorkforceTrade } from '../Pages/Worksites/manpower.types';
 
 const API_BASE = 'http://localhost:3000';
 const TABLE_NAME = 'Main-d’œuvre';
@@ -54,7 +54,7 @@ function parseRecord(row: GenericTableRow): ManpowerRecord | null {
   };
 }
 
-function toDto(values: ManpowerFormValues) {
+function toDto(values: ManpowerInput) {
   return {
     weekNumber: values.weekNumber,
     year: values.year,
@@ -71,14 +71,14 @@ export const manpowerService = {
     const rows = await request<GenericTableRow[]>(`/dashboard/tables/${table.id}/rows`);
     return rows.map(parseRecord).filter((row): row is ManpowerRecord => row !== null);
   },
-  async create(siteId: string, values: ManpowerFormValues): Promise<ManpowerRecord> {
+  async create(siteId: string, values: ManpowerInput): Promise<ManpowerRecord> {
     const table = await getOrCreateTable(siteId);
     const row = await request<GenericTableRow>(`/dashboard/tables/${table.id}/rows`, { method: 'POST', body: JSON.stringify({ data: toDto(values) }) });
     const record = parseRecord(row);
     if (!record) throw new Error('Le backend a renvoyé une saisie MO invalide.');
     return record;
   },
-  async update(recordId: string, values: ManpowerFormValues): Promise<ManpowerRecord> {
+  async update(recordId: string, values: ManpowerInput): Promise<ManpowerRecord> {
     const row = await request<GenericTableRow>(`/dashboard/tables/rows/${recordId}`, { method: 'PUT', body: JSON.stringify({ data: toDto(values) }) });
     const record = parseRecord(row);
     if (!record) throw new Error('Le backend a renvoyé une saisie MO invalide.');

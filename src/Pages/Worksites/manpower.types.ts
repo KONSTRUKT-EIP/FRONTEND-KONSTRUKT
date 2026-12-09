@@ -10,13 +10,15 @@ export interface ManpowerRecord {
   employees: number;
 }
 
+export type ManpowerInput = Omit<ManpowerRecord, 'id'>;
+
 export interface ManpowerFormValues {
-  weekNumber: number;
-  year: number;
-  trade: WorkforceTrade;
-  plannedHours: number;
-  realizedHours: number;
-  employees: number;
+  weekNumber: number | '';
+  year: number | '';
+  trade: WorkforceTrade | '';
+  plannedHours: number | '';
+  realizedHours: number | '';
+  employees: number | '';
 }
 
 export const WORKFORCE_TRADES: { value: WorkforceTrade; label: string }[] = [
@@ -39,21 +41,13 @@ export const WORKFORCE_TRADE_LABELS: Record<WorkforceTrade, string> = {
   AUTRE: 'Autre métier',
 };
 
-export function getIsoWeek(date = new Date()) {
-  const copy = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-  const day = copy.getUTCDay() || 7;
-  copy.setUTCDate(copy.getUTCDate() + 4 - day);
-  const yearStart = new Date(Date.UTC(copy.getUTCFullYear(), 0, 1));
-  return Math.ceil((((copy.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
-}
-
-export function createEmptyManpowerForm(date = new Date()): ManpowerFormValues {
+export function createEmptyManpowerForm(): ManpowerFormValues {
   return {
-    weekNumber: getIsoWeek(date),
-    year: date.getFullYear(),
-    trade: 'MACON',
-    plannedHours: 0,
-    realizedHours: 0,
-    employees: 1,
+    weekNumber: '',
+    year: '',
+    trade: '',
+    plannedHours: '',
+    realizedHours: '',
+    employees: '',
   };
 }

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Trash2, X } from 'lucide-react';
 import { Field } from '../../Tools/Input/Input';
-import { WORKFORCE_TRADES, type ManpowerFormValues } from '../../../Pages/Worksites/manpower.types';
+import { WORKFORCE_TRADES, type ManpowerFormValues, type ManpowerInput, type WorkforceTrade } from '../../../Pages/Worksites/manpower.types';
 
 interface Props {
   siteName: string;
@@ -9,7 +9,7 @@ interface Props {
   isEditing: boolean;
   saving: boolean;
   onClose: () => void;
-  onSubmit: (values: ManpowerFormValues) => Promise<void>;
+  onSubmit: (values: ManpowerInput) => Promise<void>;
   onDelete?: () => Promise<void>;
 }
 
@@ -26,17 +26,37 @@ export default function ManpowerModal({ siteName, initialValues, isEditing, savi
   }, [onClose, saving]);
 
   const setNumber = (key: 'weekNumber' | 'year' | 'plannedHours' | 'realizedHours' | 'employees', value: string) => {
-    setValues(current => ({ ...current, [key]: value === '' ? 0 : Number(value) }));
+    setValues(current => ({ ...current, [key]: value === '' ? '' : Number(value) }));
   };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError(null);
-    if (values.weekNumber < 1 || values.weekNumber > 53) return setError('Le numéro de semaine doit être compris entre 1 et 53.');
-    if (values.realizedHours > values.plannedHours && values.plannedHours > 0) {
-      // Ce dépassement reste autorisé : il sert à mesurer un écart positif.
+    const requiredNumbers = [values.weekNumber, values.year, values.plannedHours, values.realizedHours, values.employees];
+    if (requiredNumbers.some(value => value === '' || !Number.isFinite(value))) {
+      setError('Tous les champs numériques sont obligatoires.');
+      return;
     }
-    try { await onSubmit(values); } catch (err) { setError(err instanceof Error ? err.message : 'Impossible d’enregistrer la saisie.'); }
+    if (!values.trade) {
+      setError('Sélectionnez un métier.');
+      return;
+    }
+    const weekNumber = Number(values.weekNumber);
+    const year = Number(values.year);
+    const plannedHours = Number(values.plannedHours);
+    const realizedHours = Number(values.realizedHours);
+    const employees = Number(values.employees);
+    if (!Number.isInteger(weekNumber) || weekNumber < 1 || weekNumber > 53) {
+      setError('Le numéro de semaine doit être compris entre 1 et 53.');
+      return;
+    }
+    if (!Number.isInteger(year) || year < 1 || !Number.isInteger(employees) || employees < 0 || plannedHours < 0 || realizedHours < 0) {
+      setError('L’année, l’effectif et les heures doivent être des valeurs valides et positives.');
+      return;
+    }
+    try {
+      await onSubmit({ weekNumber, year, trade: values.trade, plannedHours, realizedHours, employees });
+    } catch (err) { setError(err instanceof Error ? err.message : 'Impossible d’enregistrer la saisie.'); }
   };
 
   const selectClass = 'mt-1.5 w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-50';
@@ -57,17 +77,18 @@ export default function ManpowerModal({ siteName, initialValues, isEditing, savi
         <form onSubmit={submit} className="flex flex-col gap-5">
           {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
           <label className="text-sm font-medium text-gray-700">Métier
-            <select value={values.trade} disabled={saving} onChange={event => setValues(current => ({ ...current, trade: event.target.value as ManpowerFormValues['trade'] }))} className={selectClass}>
+            <select required value={values.trade} disabled={saving} onChange={event => setValues(current => ({ ...current, trade: event.target.value as WorkforceTrade | '' }))} className={selectClass}>
+              <option value="" disabled>Choisir un métier</option>
               {WORKFORCE_TRADES.map(trade => <option key={trade.value} value={trade.value}>{trade.label}</option>)}
             </select>
           </label>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Semaine" name="weekNumber" type="number" value={String(values.weekNumber)} onChange={event => setNumber('weekNumber', event.target.value)} required disabled={saving} />
-            <Field label="Année" name="year" type="number" value={String(values.year)} onChange={event => setNumber('year', event.target.value)} required disabled={saving} />
-            <Field label="Effectif prévu" name="employees" type="number" value={String(values.employees)} onChange={event => setNumber('employees', event.target.value)} required disabled={saving} />
-            <Field label="Heures prévues" name="plannedHours" type="number" value={String(values.plannedHours)} onChange={event => setNumber('plannedHours', event.target.value)} required disabled={saving} />
-            <div className="sm:col-span-2"><Field label="Heures réalisées" name="realizedHours" type="number" value={String(values.realizedHours)} onChange={event => setNumber('realizedHours', event.target.value)} required disabled={saving} /></div>
+            <Field label="Semaine" name="weekNumber" type="number" min={1} max={53} step={1} value={String(values.weekNumber)} onChange={event => setNumber('weekNumber', event.target.value)} required disabled={saving} />
+            <Field label="Année" name="year" type="number" min={1} step={1} value={String(values.year)} onChange={event => setNumber('year', event.target.value)} required disabled={saving} />
+            <Field label="Effectif prévu" name="employees" type="number" min={0} step={1} value={String(values.employees)} onChange={event => setNumber('employees', event.target.value)} required disabled={saving} />
+            <Field label="Heures prévues" name="plannedHours" type="number" min={0} step="any" value={String(values.plannedHours)} onChange={event => setNumber('plannedHours', event.target.value)} required disabled={saving} />
+            <div className="sm:col-span-2"><Field label="Heures réalisées" name="realizedHours" type="number" min={0} step="any" value={String(values.realizedHours)} onChange={event => setNumber('realizedHours', event.target.value)} required disabled={saving} /></div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5">

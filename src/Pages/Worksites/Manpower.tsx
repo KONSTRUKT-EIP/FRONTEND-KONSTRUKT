@@ -10,6 +10,7 @@ import {
   createEmptyManpowerForm,
   WORKFORCE_TRADE_LABELS,
   type ManpowerFormValues,
+  type ManpowerInput,
   type ManpowerRecord,
   type WorkforceTrade,
 } from './manpower.types';
@@ -33,9 +34,19 @@ export default function Manpower() {
 
   useEffect(() => {
     let active = true;
-    Promise.resolve(load()).catch(err => active && setError(err instanceof Error ? err.message : 'Impossible de charger les données MO.')).finally(() => active && setLoading(false));
+    Promise.all([siteService.getSite(id), manpowerService.list(id)])
+      .then(([site, manpower]) => {
+        if (!active) return;
+        setSiteName(site.name);
+        setRecords(manpower);
+        setError(null);
+      })
+      .catch(err => {
+        if (active) setError(err instanceof Error ? err.message : 'Impossible de charger les données MO.');
+      })
+      .finally(() => active && setLoading(false));
     return () => { active = false; };
-  }, [load]);
+  }, [id]);
 
   const refresh = async () => {
     setLoading(true);
@@ -71,7 +82,7 @@ export default function Manpower() {
     setModalOpen(true);
   };
 
-  const save = async (values: ManpowerFormValues) => {
+  const save = async (values: ManpowerInput) => {
     setSaving(true);
     try {
       const saved = editingId ? await manpowerService.update(editingId, values) : await manpowerService.create(id, values);
