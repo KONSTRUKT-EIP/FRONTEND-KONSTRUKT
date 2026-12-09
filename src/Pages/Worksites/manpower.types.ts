@@ -1,53 +1,49 @@
-export type WorkforceTrade = 'MACON' | 'CHARPENTIER' | 'GRUTIER' | 'CARISTE' | 'COFFREUR' | 'FERAILLEUR' | 'AUTRE';
+export const WORKFORCE_TRADES = [
+  { key: 'BANCHEUR', label: 'Bancheur' },
+  { key: 'COFFREUR', label: 'Coffreur' },
+  { key: 'TRACEUR', label: 'Traceur' },
+  { key: 'GRUTIER', label: 'Grutier' },
+  { key: 'FINISSEUR_BY', label: 'Finisseur BY' },
+  { key: 'TRAFFIC', label: 'MO + Homme trafic' },
+] as const;
 
-export interface ManpowerRecord {
+export const WORKFORCE_SUBCONTRACTORS = [
+  { key: 'PFM', label: 'PFM (coulage)' },
+  { key: 'TPM', label: 'TPM (coffrage)' },
+  { key: 'STEEL_POSE', label: 'Steel Pose (ferrailleur)' },
+  { key: 'BENTIN', label: 'BENTIN (élec.)' },
+  { key: 'LIK', label: 'LIK (plomberie)' },
+] as const;
+
+export type WorkforceCount = number | null;
+
+export interface WorkforceEntry {
   id: string;
-  weekNumber: number;
-  year: number;
-  trade: WorkforceTrade;
-  plannedHours: number;
-  realizedHours: number;
-  employees: number;
+  profession: string;
+  provider: string;
+  planned: WorkforceCount;
+  actual: WorkforceCount;
 }
 
-export type ManpowerInput = Omit<ManpowerRecord, 'id'>;
-
-export interface ManpowerFormValues {
-  weekNumber: number | '';
-  year: number | '';
-  trade: WorkforceTrade | '';
-  plannedHours: number | '';
-  realizedHours: number | '';
-  employees: number | '';
+export interface ManpowerDayInput {
+  date: string;
+  entries: WorkforceEntry[];
 }
 
-export const WORKFORCE_TRADES: { value: WorkforceTrade; label: string }[] = [
-  { value: 'MACON', label: 'Maçon' },
-  { value: 'CHARPENTIER', label: 'Charpentier' },
-  { value: 'GRUTIER', label: 'Grutier' },
-  { value: 'CARISTE', label: 'Cariste' },
-  { value: 'COFFREUR', label: 'Coffreur' },
-  { value: 'FERAILLEUR', label: 'Ferailleur' },
-  { value: 'AUTRE', label: 'Autre métier' },
-];
+export interface ManpowerDay extends ManpowerDayInput {
+  id: string;
+}
 
-export const WORKFORCE_TRADE_LABELS: Record<WorkforceTrade, string> = {
-  MACON: 'Maçon',
-  CHARPENTIER: 'Charpentier',
-  GRUTIER: 'Grutier',
-  CARISTE: 'Cariste',
-  COFFREUR: 'Coffreur',
-  FERAILLEUR: 'Ferailleur',
-  AUTRE: 'Autre métier',
-};
-
-export function createEmptyManpowerForm(): ManpowerFormValues {
+export function createEmptyWorkforceEntry(): WorkforceEntry {
   return {
-    weekNumber: '',
-    year: '',
-    trade: '',
-    plannedHours: '',
-    realizedHours: '',
-    employees: '',
+    id: `entry-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    profession: '',
+    provider: '',
+    planned: null,
+    actual: null,
   };
+}
+
+export function createEmptyManpowerDay(date = ''): ManpowerDayInput {
+  return { date, entries: [createEmptyWorkforceEntry()] };
 }
