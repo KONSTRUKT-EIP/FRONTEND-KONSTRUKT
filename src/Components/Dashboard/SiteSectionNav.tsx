@@ -12,6 +12,7 @@ export default function SiteSectionNav({ siteId }: SiteSectionNavProps) {
     { label: 'Réception des plans', to: `/dashboard/${siteId}/reception-plans`, icon: '▤' },
     { label: 'Planning gros œuvre', to: `/dashboard/${siteId}/planning-gros-oeuvre`, icon: '▦' },
     { label: 'Équipe', to: `/dashboard/${siteId}/equipe`, icon: '♙' },
+    { label: 'Main-d’œuvre', to: `/dashboard/${siteId}/main-d-oeuvre`, icon: '◫' },
   ];
 
   return (
