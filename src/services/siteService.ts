@@ -4,9 +4,37 @@ const API_BASE = 'http://localhost:3000';
 const PHOTO_MAX_DIMENSION = 1600;
 const PHOTO_QUALITY = 0.85;
 
-const getAuthHeader = () => ({
-  Authorization: `Bearer ${localStorage.getItem('access_token')}`,
-});
+const getAuthHeader = () => {
+  const token = localStorage.getItem('access_token');
+  return { Authorization: `Bearer ${token}` };
+};
+
+const errorMessage = (payload: unknown, fallback: string): string => {
+  if (typeof payload !== 'object' || payload === null || !('message' in payload)) {
+    return fallback;
+  }
+  const { message } = payload;
+  if (typeof message === 'string') return message;
+  if (Array.isArray(message) && message.every((item) => typeof item === 'string')) {
+    return message.join(', ');
+  }
+  return fallback;
+};
+
+const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers: {
+      ...getAuthHeader(),
+      ...init.headers,
+    },
+  });
+  const payload: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(errorMessage(payload, 'La requête a échoué.'));
+  }
+  return payload as T;
+};
 
 // Redimensionne et compresse l'image en JPEG avant l'envoi, pour garder la base légère
 const compressImage = async (file: File): Promise<Blob> => {
@@ -22,11 +50,7 @@ const compressImage = async (file: File): Promise<Blob> => {
   bitmap.close();
 
   return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error("Impossible de traiter l'image"))),
-      'image/jpeg',
-      PHOTO_QUALITY,
-    );
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Impossible de traiter l'image"))), 'image/jpeg', PHOTO_QUALITY);
   });
 };
 
@@ -42,9 +66,25 @@ export interface SiteDetails {
   endDate: string | null;
   status: SiteStatus;
   budget: string;
+  archivedAt?: string | null;
   organization?: { id: string; name: string };
   _count?: { deliveries: number; documents: number };
 }
+
+export interface SiteInput {
+  name: string;
+  address: string;
+  city: string;
+  postalCode: string;
+  startDate: string;
+  endDate?: string;
+  status: SiteStatus;
+  budget: number;
+}
+
+export type SiteUpdateInput = Partial<Omit<SiteInput, 'endDate'>> & {
+  endDate?: string | null;
+};
 
 export interface SiteWeather {
   current: {
@@ -73,31 +113,45 @@ const releasePhoto = (siteId: string) => {
   void cached.url.then((url) => url && URL.revokeObjectURL(url)).catch(() => undefined);
 };
 
-export type SiteListItem = SiteDetails & { photo?: { updatedAt: string } | null };
+export type SiteListItem = SiteDetails & {
+  photo?: { updatedAt: string } | null;
+  progressPct?: number | null;
+};
 
 export const siteService = {
-  async getSites(): Promise<SiteListItem[]> {
-    const response = await fetch(`${API_BASE}/sites`, {
-      headers: getAuthHeader(),
+  async getSites(includeArchived = false): Promise<SiteListItem[]> {
+    const query = includeArchived ? '?includeArchived=true' : '';
+    return request<SiteListItem[]>(`/sites${query}`);
+  },
+
+  async createSite(data: SiteInput): Promise<SiteDetails> {
+    return request<SiteDetails>('/sites', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
     });
-    if (!response.ok) throw new Error('Failed to fetch sites');
-    return response.json();
+  },
+
+  async updateSite(siteId: string, data: SiteUpdateInput): Promise<SiteDetails> {
+    return request<SiteDetails>(`/sites/${encodeURIComponent(siteId)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+  },
+
+  async archiveSite(siteId: string): Promise<{ message: string }> {
+    return request<{ message: string }>(`/sites/${encodeURIComponent(siteId)}`, {
+      method: 'DELETE',
+    });
   },
 
   async getSite(siteId: string): Promise<SiteDetails> {
-    const response = await fetch(`${API_BASE}/sites/${siteId}`, {
-      headers: getAuthHeader(),
-    });
-    if (!response.ok) throw new Error('Failed to fetch site');
-    return response.json();
+    return request<SiteDetails>(`/sites/${encodeURIComponent(siteId)}`);
   },
 
   async getWeather(siteId: string): Promise<SiteWeather> {
-    const response = await fetch(`${API_BASE}/weather/by-site/${siteId}`, {
-      headers: getAuthHeader(),
-    });
-    if (!response.ok) throw new Error('Failed to fetch site weather');
-    return response.json();
+    return request<SiteWeather>(`/weather/by-site/${encodeURIComponent(siteId)}`);
   },
 
   // Renvoie une URL locale (blob:) de la photo, ou null si le chantier n'en a pas
@@ -109,13 +163,13 @@ export const siteService = {
     releasePhoto(siteId);
 
     const query = version ? `?v=${encodeURIComponent(version)}` : '';
-    const url = fetch(`${API_BASE}/sites/${siteId}/photo${query}`, { headers: getAuthHeader() }).then(
-      async (response) => {
-        if (response.status === 404) return null;
-        if (!response.ok) throw new Error('Failed to fetch site photo');
-        return URL.createObjectURL(await response.blob());
-      },
-    );
+    const url = fetch(`${API_BASE}/sites/${siteId}/photo${query}`, {
+      headers: getAuthHeader(),
+    }).then(async (response) => {
+      if (response.status === 404) return null;
+      if (!response.ok) throw new Error('Failed to fetch site photo');
+      return URL.createObjectURL(await response.blob());
+    });
     // En cas d'erreur, on oublie l'entrée pour pouvoir réessayer plus tard
     url.catch(() => photoCache.delete(siteId));
     photoCache.set(siteId, { version, url });

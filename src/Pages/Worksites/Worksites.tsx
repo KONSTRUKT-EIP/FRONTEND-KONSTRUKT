@@ -1,28 +1,19 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Building2, TriangleAlert } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import ChantierCard from '../../Components/Dashboard/JobsitCard/JobsitCard';
 import type { Chantier } from '../Dashbord/JobsitList';
 import { useSitePhotos } from '../../hooks/useSitePhotos';
-import type { SiteStatus } from '../../services/siteService';
+import { siteService, type SiteInput, type SiteListItem, type SiteStatus, type SiteUpdateInput } from '../../services/siteService';
 import SiteListToolbar, { filterAndSortSites, SiteSortKey } from '../../Components/Dashboard/SiteListToolbar/SiteListToolbar';
 
-const ORGANIZATION_ID = '00000000-0000-0000-0000-000000000001';
+type Worksite = Chantier & SiteListItem;
+type SiteForm = Omit<SiteInput, 'budget' | 'endDate'> & {
+  budget: string;
+  endDate: string;
+};
 
-interface SiteApi {
-  id: string | number;
-  name: string;
-  city?: string;
-  postalCode?: string;
-  address?: string;
-  status?: SiteStatus;
-  startDate?: string;
-  endDate?: string | null;
-  progressPct?: number | null;
-  photo?: { updatedAt: string } | null;
-}
-
-const emptyForm = {
+const emptyForm: SiteForm = {
   name: '',
   address: '',
   city: '',
@@ -33,136 +24,199 @@ const emptyForm = {
   budget: '',
 };
 
+const toWorksite = (site: SiteListItem): Worksite => ({
+  ...site,
+  id: String(site.id),
+  location: site.city ? `${site.city}${site.postalCode ? `, ${site.postalCode}` : ''}` : site.address,
+  progressPct: site.progressPct ?? null,
+  hasPhoto: Boolean(site.photo),
+  photoVersion: site.photo?.updatedAt,
+});
+
 const Worksites: React.FC = () => {
   const navigate = useNavigate();
-  const [chantiers, setChantiers] = useState<Chantier[]>([]);
+  const [chantiers, setChantiers] = useState<Worksite[]>([]);
   const [fetchLoading, setFetchLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
+  const [editingSite, setEditingSite] = useState<Worksite | null>(null);
   const [form, setForm] = useState(emptyForm);
+  const [showArchived, setShowArchived] = useState(false);
+  const [archivingId, setArchivingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [sortKey, setSortKey] = useState<SiteSortKey>('name-asc');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const fetchSites = useCallback(() => siteService.getSites(showArchived), [showArchived]);
+
+  const refreshSites = async () => {
+    setFetchLoading(true);
+    setFetchError(null);
+    try {
+      const sites = await fetchSites();
+      setChantiers(sites.map(toWorksite));
+    } catch (loadError) {
+      setFetchError(loadError instanceof Error ? loadError.message : 'Impossible de charger les chantiers.');
+    } finally {
+      setFetchLoading(false);
+    }
+  };
+
   useEffect(() => {
-    const fetchSites = async () => {
-      try {
-        const token = localStorage.getItem('access_token');
-        const response = await fetch('http://localhost:3000/sites', {
-          method: 'GET',
-          headers: { 'Authorization': `Bearer ${token}` },
-        });
-        const data = await response.json();
-        if (response.status === 200) {
-          const mapped: Chantier[] = (Array.isArray(data) ? data : data.sites ?? []).map((s: SiteApi) => ({
-            id: String(s.id),
-            name: s.name,
-            location: s.city ? `${s.city}${s.postalCode ? ', ' + s.postalCode : ''}` : (s.address ?? ''),
-            status: s.status,
-            startDate: s.startDate,
-            endDate: s.endDate,
-            progressPct: s.progressPct ?? null,
-            hasPhoto: Boolean(s.photo),
-            photoVersion: s.photo?.updatedAt,
-          }));
-          setChantiers(mapped);
-        } else {
-          setFetchError(data.message || 'Impossible de charger les chantiers.');
-        }
-      } catch {
-        setFetchError('Erreur réseau. Veuillez réessayer.');
-      } finally {
-        setFetchLoading(false);
-      }
+    let active = true;
+    fetchSites()
+      .then((sites) => {
+        if (!active) return;
+        setFetchError(null);
+        setChantiers(sites.map(toWorksite));
+      })
+      .catch((loadError: unknown) => {
+        if (!active) return;
+        setFetchError(loadError instanceof Error ? loadError.message : 'Impossible de charger les chantiers.');
+      })
+      .finally(() => {
+        if (active) setFetchLoading(false);
+      });
+
+    return () => {
+      active = false;
     };
-    fetchSites();
-  }, []);
+  }, [fetchSites]);
 
   const { photos, uploading, uploadPhoto } = useSitePhotos(chantiers);
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const openCreateModal = () => {
+    setEditingSite(null);
+    setForm(emptyForm);
+    setError(null);
+    setShowModal(true);
+  };
+
+  const openEditModal = (site: Worksite) => {
+    setEditingSite(site);
+    setForm({
+      name: site.name,
+      address: site.address,
+      city: site.city,
+      postalCode: site.postalCode,
+      startDate: site.startDate.slice(0, 10),
+      endDate: site.endDate?.slice(0, 10) ?? '',
+      status: site.status ?? 'EN_COURS',
+      budget: String(site.budget),
+    });
+    setError(null);
+    setShowModal(true);
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch('http://localhost:3000/sites', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiIxYzcwOTA3Mi00ODM2LTRkYzgtYjI1NS00ZGFiMjdkNjUzYmMiLCJyb2xlIjoiQURNSU4iLCJpYXQiOjE3NzMwNjgxNTgsImV4cCI6MTc3NTY2MDE1OH0.6P-DXvMKYt0PgIanstybrysrJtZaO1LJJmm6G_vW1xk',
-        },
-        body: JSON.stringify({
-          organizationId: ORGANIZATION_ID,
-          name: form.name.trim(),
-          address: form.address.trim(),
-          city: form.city.trim(),
-          postalCode: form.postalCode.trim(),
-          startDate: form.startDate,
-          endDate: form.endDate,
-          status: form.status,
-          budget: Number(form.budget),
-        }),
-      });
-      const data = await response.json();
-      if (response.status === 201) {
-        const newChantier: Chantier = {
-          id: String(data.id ?? Date.now()),
-          name: data.name ?? form.name,
-          location: `${form.city}, ${form.postalCode}`,
-          status: data.status,
-          startDate: data.startDate,
-          endDate: data.endDate,
-          progressPct: null,
+      const payload: SiteInput = {
+        name: form.name.trim(),
+        address: form.address.trim(),
+        city: form.city.trim(),
+        postalCode: form.postalCode.trim(),
+        startDate: form.startDate,
+        ...(form.endDate ? { endDate: form.endDate } : {}),
+        status: form.status,
+        budget: Number(form.budget),
+      };
+      if (editingSite) {
+        const updatePayload: SiteUpdateInput = {
+          ...payload,
+          endDate: form.endDate || null,
         };
-        setChantiers(prev => [...prev, newChantier]);
-        setForm(emptyForm);
-        setShowModal(false);
+        await siteService.updateSite(editingSite.id, updatePayload);
       } else {
-        setError(data.message || 'Création échouée.');
+        await siteService.createSite(payload);
       }
-    } catch {
-      setError('Erreur réseau. Veuillez réessayer.');
+      setShowModal(false);
+      setEditingSite(null);
+      setForm(emptyForm);
+      await refreshSites();
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Impossible d’enregistrer le chantier.');
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleArchive = async (site: Worksite) => {
+    if (!window.confirm(`Archiver le chantier « ${site.name} » ?`)) return;
+    setArchivingId(site.id);
+    setActionError(null);
+    try {
+      await siteService.archiveSite(site.id);
+      await refreshSites();
+    } catch (archiveError) {
+      setActionError(archiveError instanceof Error ? archiveError.message : 'Impossible d’archiver le chantier.');
+    } finally {
+      setArchivingId(null);
+    }
+  };
+
+  const closeModal = () => {
+    if (loading) return;
+    setShowModal(false);
+    setEditingSite(null);
+    setError(null);
   };
 
   const filtered = filterAndSortSites(chantiers, search, sortKey);
 
   return (
     <main className="min-h-screen bg-gray-100">
-
       {/* Banner */}
       <div className="w-full bg-orange-700 px-20 py-12">
         <div className="flex items-center justify-between">
           <div>
             <p className="text-orange-200 text-xs font-extrabold uppercase tracking-widest mb-1">Konstrukt</p>
             <h1 className="text-4xl font-extrabold text-white tracking-tight">Mes Chantiers</h1>
-            <p className="text-orange-200 text-sm mt-1">{chantiers.length} chantier{chantiers.length > 1 ? 's' : ''} actif{chantiers.length > 1 ? 's' : ''}</p>
+            <p className="text-orange-200 text-sm mt-1">
+              {chantiers.length} chantier{chantiers.length > 1 ? 's' : ''} {showArchived ? 'affiché' : 'actif'}
+              {chantiers.length > 1 ? 's' : ''}
+            </p>
           </div>
-          <button
-            onClick={() => setShowModal(true)}
-            className="inline-flex items-center gap-2 bg-white text-orange-600 font-bold text-base px-6 py-3 rounded-xl shadow-lg hover:shadow-xl hover:bg-orange-50 transition-all duration-200"
-          >
-            <span className="text-xl">+</span> Créer un chantier
-          </button>
+          <div className="flex items-center gap-5">
+            <label className="flex items-center gap-2 text-sm font-semibold text-white">
+              <input
+                type="checkbox"
+                checked={showArchived}
+                onChange={(event) => {
+                  setFetchLoading(true);
+                  setShowArchived(event.target.checked);
+                }}
+                className="h-4 w-4 accent-orange-500"
+              />
+              Afficher les archives
+            </label>
+            <button
+              type="button"
+              onClick={openCreateModal}
+              className="inline-flex items-center gap-2 bg-white text-orange-600 font-bold text-base px-6 py-3 rounded-xl shadow-lg hover:shadow-xl hover:bg-orange-50 transition-all duration-200"
+            >
+              <span className="text-xl">+</span> Créer un chantier
+            </button>
+          </div>
         </div>
       </div>
 
       {/* Recherche et tri */}
       <div className="px-20 pt-8 pb-2">
-        <SiteListToolbar
-          search={search}
-          onSearchChange={setSearch}
-          sortKey={sortKey}
-          onSortChange={setSortKey}
-          resultCount={filtered.length}
-        />
+        <SiteListToolbar search={search} onSearchChange={setSearch} sortKey={sortKey} onSortChange={setSortKey} resultCount={filtered.length} />
       </div>
 
       {/* Grid */}
       <div className="px-20 py-6">
+        {actionError && (
+          <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            {actionError}
+          </p>
+        )}
         {fetchLoading ? (
           <div className="flex flex-col items-center justify-center py-24 text-gray-400">
             <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-orange-500 mb-4"></div>
@@ -181,13 +235,17 @@ const Worksites: React.FC = () => {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-7">
-            {filtered.map(chantier => (
+            {filtered.map((chantier) => (
               <ChantierCard
                 key={chantier.id}
                 {...chantier}
                 photo={photos[chantier.id]}
                 photoUploading={uploading[chantier.id]}
+                isArchived={Boolean(chantier.archivedAt)}
+                actionLoading={archivingId === chantier.id}
                 onPhotoChange={uploadPhoto}
+                onEdit={chantier.archivedAt ? undefined : () => openEditModal(chantier)}
+                onArchive={chantier.archivedAt ? undefined : () => void handleArchive(chantier)}
                 onClick={() => navigate(`/dashboard/${chantier.id}`)}
               />
             ))}
@@ -195,31 +253,24 @@ const Worksites: React.FC = () => {
         )}
       </div>
 
-      {/* Modal création */}
+      {/* Modal création et modification */}
       {showModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm"
-          onClick={() => setShowModal(false)}
-        >
-          <div
-            className="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-8"
-            onClick={e => e.stopPropagation()}
-          >
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={closeModal}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-8" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-6">
-              <h2 className="text-2xl font-extrabold text-gray-900">Nouveau chantier</h2>
+              <h2 className="text-2xl font-extrabold text-gray-900">{editingSite ? 'Modifier le chantier' : 'Nouveau chantier'}</h2>
               <button
-                onClick={() => setShowModal(false)}
+                type="button"
+                disabled={loading}
+                onClick={closeModal}
                 className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 text-gray-400 hover:text-gray-600 transition text-xl"
               >
                 ×
               </button>
             </div>
 
-            <form onSubmit={handleCreate} className="flex flex-col gap-4 max-h-[70vh] overflow-y-auto pr-1">
-
-              {error && (
-                <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>
-              )}
+            <form onSubmit={handleSave} className="flex flex-col gap-4 max-h-[70vh] overflow-y-auto pr-1">
+              {error && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
 
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-1">Nom du chantier</label>
@@ -227,7 +278,7 @@ const Worksites: React.FC = () => {
                   type="text"
                   placeholder="Ex : Tour Horizon"
                   value={form.name}
-                  onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
+                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                   className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
                   required
                 />
@@ -239,7 +290,7 @@ const Worksites: React.FC = () => {
                   type="text"
                   placeholder="Ex : 12 rue de la Paix"
                   value={form.address}
-                  onChange={e => setForm(f => ({ ...f, address: e.target.value }))}
+                  onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
                   className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
                   required
                 />
@@ -252,7 +303,7 @@ const Worksites: React.FC = () => {
                     type="text"
                     placeholder="Ex : Paris"
                     value={form.city}
-                    onChange={e => setForm(f => ({ ...f, city: e.target.value }))}
+                    onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
                     className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
                     required
                   />
@@ -263,7 +314,7 @@ const Worksites: React.FC = () => {
                     type="text"
                     placeholder="Ex : 75012"
                     value={form.postalCode}
-                    onChange={e => setForm(f => ({ ...f, postalCode: e.target.value }))}
+                    onChange={(e) => setForm((f) => ({ ...f, postalCode: e.target.value }))}
                     className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
                     required
                   />
@@ -276,7 +327,7 @@ const Worksites: React.FC = () => {
                   <input
                     type="date"
                     value={form.startDate}
-                    onChange={e => setForm(f => ({ ...f, startDate: e.target.value }))}
+                    onChange={(e) => setForm((f) => ({ ...f, startDate: e.target.value }))}
                     className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
                     required
                   />
@@ -286,9 +337,8 @@ const Worksites: React.FC = () => {
                   <input
                     type="date"
                     value={form.endDate}
-                    onChange={e => setForm(f => ({ ...f, endDate: e.target.value }))}
+                    onChange={(e) => setForm((f) => ({ ...f, endDate: e.target.value }))}
                     className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
-                    required
                   />
                 </div>
               </div>
@@ -298,13 +348,19 @@ const Worksites: React.FC = () => {
                   <label className="block text-sm font-semibold text-gray-700 mb-1">Statut</label>
                   <select
                     value={form.status}
-                    onChange={e => setForm(f => ({ ...f, status: e.target.value }))}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        status: e.target.value as SiteStatus,
+                      }))
+                    }
                     className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400 bg-white"
                   >
                     <option value="EN_COURS">En cours</option>
                     <option value="PLANIFIE">Planifié</option>
                     <option value="TERMINE">Terminé</option>
                     <option value="SUSPENDU">Suspendu</option>
+                    <option value="ANNULE">Annulé</option>
                   </select>
                 </div>
                 <div>
@@ -313,7 +369,7 @@ const Worksites: React.FC = () => {
                     type="number"
                     placeholder="Ex : 500000"
                     value={form.budget}
-                    onChange={e => setForm(f => ({ ...f, budget: e.target.value }))}
+                    onChange={(e) => setForm((f) => ({ ...f, budget: e.target.value }))}
                     className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
                     min="0"
                     required
@@ -324,7 +380,8 @@ const Worksites: React.FC = () => {
               <div className="flex gap-3 mt-2">
                 <button
                   type="button"
-                  onClick={() => { setShowModal(false); setError(null); }}
+                  disabled={loading}
+                  onClick={closeModal}
                   className="flex-1 py-2.5 rounded-xl border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50 transition"
                 >
                   Annuler
@@ -334,7 +391,7 @@ const Worksites: React.FC = () => {
                   disabled={loading}
                   className="flex-1 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 disabled:opacity-60 text-white text-sm font-bold transition shadow"
                 >
-                  {loading ? 'Création…' : 'Créer'}
+                  {loading ? 'Enregistrement…' : editingSite ? 'Enregistrer' : 'Créer'}
                 </button>
               </div>
             </form>
