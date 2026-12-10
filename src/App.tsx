@@ -17,6 +17,7 @@ const JobsitList = lazy(() => import("./Pages/Dashbord/JobsitList"));
 const JobsitHub = lazy(() => import("./Pages/Dashbord/Dashbordhub"));
 const PlanReception = lazy(() => import('./Pages/Worksites/PlanReception'));
 const Manpower = lazy(() => import('./Pages/Worksites/Manpower'));
+const GrossWorkProgress = lazy(() => import('./Pages/Worksites/PlanningGrosOeuvre.tsx'));
 const About = lazy(() => import('./Pages/About/About'));
 const Pricing = lazy(() => import('./Pages/Pricing/Pricing'));
 const AcceptInvitation = lazy(() => import('./Pages/Invitations/AcceptInvitation'));
@@ -48,6 +49,7 @@ const App: React.FC = () => (
       <Route path="/dashboard/:id" element={<ProtectedRoute><JobsitHub /></ProtectedRoute>} />
       <Route path="/dashboard/:id/reception-plans" element={<ProtectedRoute><PlanReception /></ProtectedRoute>} />
       <Route path="/dashboard/:id/main-d-oeuvre" element={<ProtectedRoute><Manpower /></ProtectedRoute>} />
+      <Route path="/dashboard/:id/planning-gros-oeuvre" element={<ProtectedRoute><GrossWorkProgress /></ProtectedRoute>} />
       <Route path="/dashboard/:id/equipe" element={<ProtectedRoute><TeamView /></ProtectedRoute>} />
       <Route path="/dashboard/:id/:dbId" element={<ProtectedRoute><DashboardArmature /></ProtectedRoute>} />
       <Route path="/orders" element={<ProtectedRoute><Orders /></ProtectedRoute>} />
