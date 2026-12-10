@@ -10,6 +10,8 @@ import LotKpiCards from "../../Components/Lot/LotKpiCards";
 import PlanComparison from "../../Components/Lot/PlanComparison";
 import PlanTrackingTable, { formatDelivery } from "../../Components/Lot/PlanTrackingTable";
 import { formatDate, planStatusConfig } from "../../Components/Lot/format";
+import DashboardBeton from "./DashboardBeton";
+import DashboardArmatureTs from "./DashboardArmatureTs";
 
 // Export du suivi des plans au format CSV (s'ouvre directement dans Excel)
 const exportPlansCsv = (lot: LotDashboard, metrics: LotMetrics) => {
@@ -40,7 +42,15 @@ const exportPlansCsv = (lot: LotDashboard, metrics: LotMetrics) => {
   URL.revokeObjectURL(url);
 };
 
-export default function DashboardLot() {
+// Le béton et l'armature TS ont leur propre tableau de bord, branché sur le back
+export default function DashboardLotRoute() {
+  const { dbId } = useParams<{ dbId: string }>();
+  if (dbId === "beton") return <DashboardBeton />;
+  if (dbId === "armature-ts") return <DashboardArmatureTs />;
+  return <DashboardLot />;
+}
+
+function DashboardLot() {
   const { id, dbId } = useParams<{ id: string; dbId: string }>();
   const navigate = useNavigate();
   const lot = getLotDashboard(dbId);
