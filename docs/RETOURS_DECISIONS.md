@@ -12,20 +12,19 @@ Aucune consultation utilisateur n'a encore eu lieu (#131, #140). Les entrées ci
 
 | Champ | Valeurs |
 | --- | --- |
-| **Origine** | `Hypothèse (persona)` → remplacée par `Utilisateur : rôle, entreprise, date` une fois confirmée |
 | **Validation** | À valider · Confirmé · Infirmé |
 | **Réponse produit** | 🟢 Livré · 🟡 Partiel · 🔴 À faire |
 
 ## Registre
 
-| ID | Persona | Retour attendu | Décision envisagée | Réponse produit | Issue | Origine | Validation |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| H-01 | Chef de chantier | « Saisir les présences du jour me prend trop de temps sur le téléphone, surtout avec des gants. » | Saisie groupée des effectifs sur un seul écran, présence pré-cochée et seules les exceptions à saisir | 🟡 Partiel | #78, #95 | Hypothèse (persona) | À valider |
-| H-03 | Conducteur de travaux | « Je gère plusieurs chantiers, je veux voir les effectifs de tous en même temps. » | Vue multi-chantiers des effectifs | 🔴 À faire | Issue à créer | Hypothèse (persona) | À valider |
-| H-04 | Chef de chantier | « Je veux savoir la veille si la pluie ou le gel va bloquer le coulage béton prévu. » | Alertes météo liées aux tâches du planning | 🟡 Partiel | #124, #80 | Hypothèse (persona) | À valider |
-| H-06 | Chef de chantier | « Je ne comprends pas les couleurs de la page main-d'œuvre sans légende claire. » | Légende explicite, avec icône et texte en plus de la couleur | 🔴 À faire | #122 | Hypothèse (persona) | À valider |
-| H-07 | Conducteur de travaux | « Le vendredi, je refais mon compte rendu à la main à partir des écrans. » | Rapport hebdomadaire automatique exportable (PDF) | 🟡 Partiel | Issue à créer | Hypothèse (persona) | À valider |
-| H-09 | Chef de chantier | « Pour savoir si un plan de ferraillage est arrivé, je dois appeler le bureau d'études. » | Mettre en avant les plans dont l'échéance approche | 🟢 Livré | — | Hypothèse (persona) | À valider |
+| ID | Persona | Retour attendu | Décision envisagée | Réponse produit | Issue | Validation |
+| --- | --- | --- | --- | --- | --- | --- |
+| H-01 | Chef de chantier | « Saisir les présences du jour me prend trop de temps sur le téléphone, surtout avec des gants. » | Saisie groupée des effectifs sur un seul écran, présence pré-cochée et seules les exceptions à saisir | 🟡 Partiel | #78, #95 | À valider |
+| H-03 | Conducteur de travaux | « Je gère plusieurs chantiers, je veux voir les effectifs de tous en même temps. » | Vue multi-chantiers des effectifs | 🔴 À faire | Issue à créer | À valider |
+| H-04 | Chef de chantier | « Je veux savoir la veille si la pluie ou le gel va bloquer le coulage béton prévu. » | Alertes météo liées aux tâches du planning | 🟡 Partiel | #124, #80 | À valider |
+| H-06 | Chef de chantier | « Je ne comprends pas les couleurs de la page main-d'œuvre sans légende claire. » | Légende explicite, avec icône et texte en plus de la couleur | 🔴 À faire | #122 | À valider |
+| H-07 | Conducteur de travaux | « Le vendredi, je refais mon compte rendu à la main à partir des écrans. » | Rapport hebdomadaire automatique exportable (PDF) | 🟡 Partiel | Issue à créer | À valider |
+| H-09 | Chef de chantier | « Pour savoir si un plan de ferraillage est arrivé, je dois appeler le bureau d'études. » | Mettre en avant les plans dont l'échéance approche | 🟢 Livré | — | À valider |
 
 ## Détail des réponses produit
 
@@ -64,7 +63,7 @@ Une question par hypothèse, à poser lors des premiers échanges (#131, #140). 
 
 ## Mise à jour
 
-1. Après chaque consultation, remplir **Origine** et **Validation** pour les hypothèses abordées.
-2. Ajouter les nouveaux retours spontanés avec un identifiant `R-xx` et leur origine réelle.
+1. Après chaque consultation, mettre à jour **Validation** pour les hypothèses abordées, en notant le rôle de la personne et la date.
+2. Ajouter les nouveaux retours spontanés avec un identifiant `R-xx`.
 3. Reporter les changements dans `RICE.md` et créer les issues manquantes.
 4. Mettre à jour **Réponse produit** à chaque PR qui traite un retour, et citer l'identifiant du retour dans la PR.
